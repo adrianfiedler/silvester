@@ -1,0 +1,839 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Frohes neues Jahr 2027!</title>
+<meta name="description" content="Ein Feuerwerk für dich. Tippe in den Himmel und zünde deine eigenen Raketen.">
+<meta name="theme-color" content="#03050f">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Frohes neues Jahr 2027! 🎆">
+<meta property="og:description" content="Ein Feuerwerk für dich. Tippe in den Himmel und zünde deine eigenen Raketen.">
+<meta property="og:url" content="https://adrianfiedler.github.io/silvester/">
+<meta property="og:image" content="https://adrianfiedler.github.io/silvester/preview.jpg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:locale" content="de_DE">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🎆</text></svg>">
+<link rel="preload" href="festive.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+  @font-face { font-family: Festive; src: url(festive.woff2) format("woff2"); font-display: block; }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; overscroll-behavior: none;
+    background: #03050f; color: #f4ead6;
+    font: 500 15px/1.35 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  canvas {
+    position: fixed; inset: 0; width: 100%; height: 100%; display: block;
+    touch-action: none; user-select: none; -webkit-user-select: none; cursor: crosshair;
+  }
+  [hidden] { display: none !important; }
+  .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+  footer {
+    position: fixed; inset: auto 0 0 0; pointer-events: none;
+    display: flex; align-items: flex-end; justify-content: space-between; gap: 16px;
+    padding: 0 max(18px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left));
+    text-shadow: 0 1px 8px #000a;
+  }
+  #count { font-size: clamp(22px, 5.6vw, 30px); font-weight: 600; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  #hint, #label { color: #c3c6d8; font-size: 14px; }
+  #hint { transition: opacity .8s; }
+  #hint.off { opacity: 0; }
+  nav { display: flex; gap: 10px; pointer-events: auto; }
+  button {
+    height: 48px; min-width: 48px; padding: 0 16px; border-radius: 24px;
+    display: inline-flex; align-items: center; gap: 8px; white-space: nowrap;
+    border: 1px solid #ffffff2e; background: #0a1024b8; color: inherit; font: inherit; cursor: pointer;
+  }
+  button:hover { background: #18213fcc; }
+  button:focus-visible { outline: 2px solid #ffcf7a; outline-offset: 2px; }
+  button[aria-pressed="true"] { background: #ffcf7a; border-color: #ffcf7a; color: #1a1204; text-shadow: none; }
+  svg { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
+  @media (max-height: 480px) {
+    footer > div { display: flex; align-items: baseline; gap: 14px; }
+    #timer:not([hidden]) { display: flex; align-items: baseline; gap: 8px; order: -1; }
+  }
+
+  #fallback {
+    display: none; position: fixed; inset: 0; place-content: center; text-align: center; padding: 24px;
+    font: 400 clamp(44px, 13vw, 120px)/1.25 Festive, cursive; color: #ffcf7a;
+    background: radial-gradient(circle at 50% 35%, #2a2350, #03050f 70%);
+  }
+</style>
+</head>
+<body>
+<h1 class="sr">Frohes neues Jahr <span class="year">2027</span>! Viel Glück, Gesundheit und alles Liebe.</h1>
+<canvas id="c" role="img" aria-label="Feuerwerk über einem verschneiten Dorf am See. Die Explosionen schreiben Neujahrswünsche in den Himmel."></canvas>
+<div id="fallback" aria-hidden="true">Frohes<br>Neues Jahr<br><span class="year">2027</span></div>
+
+<footer>
+  <div>
+    <div id="hint">Tippe in den Himmel</div>
+    <div id="timer" hidden><div id="count" role="timer"></div><div id="label">bis <span class="year">2027</span></div></div>
+  </div>
+  <nav>
+    <button id="sound" aria-pressed="false">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M17 9a4 4 0 0 1 0 6"/></svg>Ton
+    </button>
+    <button id="share">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V3m0 0L8 7m4-4 4 4M5 13v7h14v-7"/></svg><span>Teilen</span>
+    </button>
+  </nav>
+</footer>
+
+<script>
+'use strict';
+/* ------------------------------------------------------------------ *
+ *  URL-Optionen
+ *    ?name=Lisa    Das Feuerwerk beginnt mit "Für Lisa"
+ *    ?countdown    Vorschau: Mitternacht ist in 16 Sekunden
+ * ------------------------------------------------------------------ */
+const params = new URLSearchParams(location.search);
+const guest = (params.get('name') || '').replace(/\s+/g, ' ').trim().slice(0, 16);
+const now0 = new Date();
+const YEAR = now0.getFullYear() + (now0.getMonth() >= 6 ? 1 : 0);
+const midnight = params.has('countdown') ? Date.now() + 16000 : new Date(YEAR, 0, 1).getTime();
+const remaining = () => (midnight - Date.now()) / 1000;
+const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const $ = id => document.getElementById(id);
+document.querySelectorAll('.year').forEach(e => { e.textContent = YEAR; });
+document.title = `Frohes neues Jahr ${YEAR}!`;
+
+const TAU = Math.PI * 2;
+const rnd = (a = 1, b) => b === undefined ? Math.random() * a : a + Math.random() * (b - a);
+const pick = a => a[Math.random() * a.length | 0];
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const smooth = t => { t = clamp(t, 0, 1); return t * t * (3 - 2 * t); };
+
+/* Farben: lineares HDR, wie brennende Metallsalze */
+const C = {
+  gold: [1.0, .58, .18], amber: [1.0, .40, .10], red: [1.0, .13, .10], pink: [1.0, .28, .52],
+  violet: [.62, .26, 1.0], blue: [.20, .42, 1.0], aqua: [.14, .82, .95], green: [.22, 1.0, .32],
+  silver: [.85, .92, 1.05], champagne: [1.0, .78, .48],
+};
+
+let W = 1, H = 1, horizon = 0, time = 0;     // CSS-Pixel, y nach unten
+const canvas = $('c');
+
+/* ================================================================== *
+ *  WebGL
+ * ================================================================== */
+const gl = canvas.getContext('webgl2', { alpha: false, antialias: false, depth: false, powerPreference: 'high-performance' });
+const MAX = 9000, STRIDE = 9;
+const inst = new Float32Array(MAX * STRIDE);
+let G = null, quality = 1;
+
+const VS_FULL = `#version 300 es
+out vec2 uv;
+void main(){ vec2 p = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2); uv = p; gl_Position = vec4(p*2.-1., 0, 1); }`;
+
+/* Jede Partikel ist eine weiche Kapsel zwischen letzter und aktueller Position. */
+const VS_PART = `#version 300 es
+layout(location=0) in vec4 seg; layout(location=1) in vec4 colr; layout(location=2) in float trail;
+uniform vec2 res; uniform float trailPass, minR;
+out vec2 vp; flat out vec2 a, b; flat out float rad; flat out vec3 col;
+void main(){
+  a = seg.xy; b = seg.zw; rad = max(colr.w, minR);
+  vec2 d = b - a; float len = length(d);
+  vec2 t = len > .001 ? d/len : vec2(1,0), n = vec2(-t.y, t.x);
+  vec2 c = vec2(gl_VertexID & 1, gl_VertexID >> 1)*2. - 1.;
+  float ext = rad*2.4;
+  vp = (a+b)*.5 + t*c.x*(len*.5+ext) + n*c.y*ext;
+  float w = min(1., colr.w/minR);
+  col = colr.rgb * w * mix(1., trail*min(1., len/rad), trailPass);
+  gl_Position = vec4(vp/res*vec2(2,-2) + vec2(-1,1), 0, 1);
+}`;
+const FS_PART = `#version 300 es
+precision highp float;
+in vec2 vp; flat in vec2 a, b; flat in float rad; flat in vec3 col; out vec4 o;
+void main(){
+  vec2 ab = b-a; float h = clamp(dot(vp-a,ab)/max(dot(ab,ab),1e-4), 0., 1.);
+  float d = length(vp-a-ab*h)/rad;
+  float i = exp(-d*d*1.9);
+  o = vec4(col*i + dot(col,vec3(.33))*i*i*i*.35, 1);
+}`;
+const FS_FADE = `#version 300 es
+precision highp float; in vec2 uv; uniform sampler2D t; uniform vec3 decay; uniform float eps; out vec4 o;
+void main(){ o = vec4(max(texture(t,uv).rgb*decay - eps, 0.), 1); }`;
+const FS_COPY = `#version 300 es
+precision highp float; in vec2 uv; uniform sampler2D t; out vec4 o;
+void main(){ o = vec4(texture(t,uv).rgb, 1); }`;
+const FS_DOWN = `#version 300 es
+precision highp float; in vec2 uv; uniform sampler2D t; uniform vec2 px; out vec4 o;
+void main(){
+  vec3 c = texture(t,uv).rgb*4.;
+  c += texture(t,uv+px).rgb + texture(t,uv-px).rgb + texture(t,uv+vec2(px.x,-px.y)).rgb + texture(t,uv+vec2(-px.x,px.y)).rgb;
+  o = vec4(c/8., 1);
+}`;
+const FS_UP = `#version 300 es
+precision highp float; in vec2 uv; uniform sampler2D t; uniform vec2 px; uniform float k; out vec4 o;
+void main(){
+  vec3 c = texture(t,uv).rgb*4.;
+  c += 2.*(texture(t,uv+vec2(px.x,0)).rgb + texture(t,uv-vec2(px.x,0)).rgb + texture(t,uv+vec2(0,px.y)).rgb + texture(t,uv-vec2(0,px.y)).rgb);
+  c += texture(t,uv+px).rgb + texture(t,uv-px).rgb + texture(t,uv+vec2(px.x,-px.y)).rgb + texture(t,uv+vec2(-px.x,px.y)).rgb;
+  o = vec4(c/16.*k, 1);
+}`;
+/* Himmel, Dorf, See mit Spiegelung */
+const FS_FINAL = `#version 300 es
+precision highp float; in vec2 uv; out vec4 o;
+uniform sampler2D scene, bloom, wide, land; uniform vec2 res; uniform float hz, landH, time;
+float hash(vec2 p){ p = fract(p*vec2(123.34, 456.21)); p += dot(p, p+45.32); return fract(p.x*p.y); }
+float noise(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.-2.*f);
+  return mix(mix(hash(i),hash(i+vec2(1,0)),f.x), mix(hash(i+vec2(0,1)),hash(i+vec2(1,1)),f.x), f.y); }
+float stars(vec2 p){
+  vec2 g = p*res/15., i = floor(g), f = fract(g)-.5; float h = hash(i);
+  if (h < .82) return 0.;
+  vec2 off = (vec2(hash(i+7.1), hash(i+3.7))-.5)*.7;
+  float m = (h-.82)/.18, r = length(f-off)*15.;
+  return exp(-r*r*mix(2.6,.9,m*m)) * m*m*m * (.75+.25*sin(time*(1.+3.*m)+h*90.));
+}
+vec3 above(vec2 p, float refl){
+  float t = clamp((p.y-hz)/(1.-hz), 0., 1.);
+  vec3 c = mix(vec3(.050,.062,.135), vec3(.006,.010,.032), pow(t,.55));
+  c += vec3(.10,.055,.030)*exp(-t*13.);
+  if (refl < .5) c += stars(p)*vec3(.80,.88,1.)*smoothstep(.04,.4,t);
+  c += texture(wide,p).rgb*.30;
+  c += texture(scene,p).rgb*1.25;
+  float y = (p.y-hz)/landH;
+  if (y < 1.) {
+    vec4 l = texture(land, vec2(p.x, max(y, .004)));
+    vec3 L = (texture(wide,vec2(p.x,.50)).rgb + texture(wide,vec2(p.x,.72)).rgb + texture(wide,vec2(mix(p.x,.5,.6),.62)).rgb)*1.1;
+    vec3 body = mix(vec3(.010,.013,.030), vec3(.050,.066,.130), l.b) + L*.05;
+    body += l.g*(vec3(.075,.095,.165) + L*.75);
+    body += l.r*vec3(1.35,.72,.24);
+    c = mix(c, body, l.a);
+  }
+  return c + texture(bloom,p).rgb*.85;
+}
+void main(){
+  vec3 c;
+  if (uv.y >= hz) c = above(uv, 0.);
+  else {
+    float d = (hz-uv.y)/hz;                              // 0 am Ufer, 1 vorne
+    float asp = res.x/res.y, z = 1./(d+.10);
+    vec2 w = vec2(uv.x*asp*z*4., z*9.);
+    float n = noise(w*vec2(1.,1.6)+vec2(time*.25,time*.9)) + .5*noise(w*vec2(2.7,3.8)-vec2(time*.4,-time*1.3)) - .75;
+    float y = hz + mix(d*hz, d*(1.-hz)*.98, smoothstep(0.,.55,d));
+    vec2 p = vec2(uv.x + n*(.004+.020*d)/max(asp,.6), y + n*(.008+.05*d));
+    float s = .004 + .030*d; vec3 r = vec3(0);
+    for (int i=-2;i<=2;i++) r += above(vec2(p.x, clamp(p.y+float(i)*s, hz+.001, .999)), 1.);
+    r /= 5.;
+    c = r*mix(vec3(.62,.68,.80), vec3(.34,.40,.52), d) + vec3(.002,.004,.010);
+    c += max(n,0.)*.02*vec3(.5,.6,.9)*(1.-d);
+    c *= mix(.55, 1., smoothstep(0.,.03,d));
+  }
+  c = 1. - exp(-c*1.35);
+  vec2 q = uv-.5; c *= 1. - dot(q,q)*.45;
+  c += (hash(gl_FragCoord.xy+fract(time))-.5)/255.;
+  o = vec4(c, 1);
+}`;
+
+function program(vs, fs) {
+  const p = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(gl.getShaderInfoLog(s));
+  }
+  gl.linkProgram(p);
+  const u = {};
+  for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0; i < n; i++) {
+    const name = gl.getActiveUniform(p, i).name; u[name] = gl.getUniformLocation(p, name);
+  }
+  return { p, u };
+}
+function texture() {
+  const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  return t;
+}
+function target(w, h) {
+  const tex = texture(), fb = gl.createFramebuffer();
+  if (G.hdr) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA16F, w, h, 0, gl.RGBA, gl.HALF_FLOAT, null);
+  else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  if (G.hdr && gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+    G.hdr = false; gl.deleteTexture(tex); gl.deleteFramebuffer(fb); return target(w, h);
+  }
+  gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+  return { tex, fb, w, h };
+}
+function initGL() {
+  G = { hdr: !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float')), targets: [] };
+  G.part = program(VS_PART, FS_PART); G.fade = program(VS_FULL, FS_FADE); G.copy = program(VS_FULL, FS_COPY);
+  G.down = program(VS_FULL, FS_DOWN); G.up = program(VS_FULL, FS_UP); G.final = program(VS_FULL, FS_FINAL);
+  G.empty = gl.createVertexArray(); G.vao = gl.createVertexArray(); G.buf = gl.createBuffer();
+  gl.bindVertexArray(G.vao); gl.bindBuffer(gl.ARRAY_BUFFER, G.buf);
+  gl.bufferData(gl.ARRAY_BUFFER, inst.byteLength, gl.DYNAMIC_DRAW);
+  [[0, 4, 0], [1, 4, 16], [2, 1, 32]].forEach(([l, n, off]) => {
+    gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, n, gl.FLOAT, false, STRIDE * 4, off); gl.vertexAttribDivisor(l, 1);
+  });
+  G.land = texture();
+}
+function resize() {
+  const w = innerWidth, h = innerHeight;
+  if (!w || !h) return;
+  const moved = w !== W || h !== H;
+  W = w; H = h; horizon = Math.round(H * (H > W ? .83 : .82));
+  if (moved) for (const p of parts) if (p.kind === WORD) p.release = Math.min(p.release, time);
+  if (!gl || gl.isContextLost()) return;
+  let s = Math.min(devicePixelRatio || 1, 2) * quality;
+  s = Math.min(s, Math.sqrt(2.6e6 * quality / (W * H)));
+  canvas.width = Math.round(W * s); canvas.height = Math.round(H * s);
+  G.scale = s;
+  for (const t of G.targets) { gl.deleteTexture(t.tex); gl.deleteFramebuffer(t.fb); }
+  const cw = canvas.width, ch = canvas.height;
+  G.trail = [target(cw, ch), target(cw, ch)]; G.scene = target(cw, ch); G.mips = [];
+  for (let i = 1; i <= 6; i++) G.mips.push(target(Math.max(2, cw >> i), Math.max(2, ch >> i)));
+  G.targets = [...G.trail, G.scene, ...G.mips];
+  drawLand(s);
+}
+function use(prog, dst) {
+  gl.useProgram(prog.p);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, dst ? dst.fb : null);
+  gl.viewport(0, 0, dst ? dst.w : canvas.width, dst ? dst.h : canvas.height);
+}
+function bind(prog, name, tex, unit = 0) {
+  gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(prog.u[name], unit);
+}
+const full = () => { gl.bindVertexArray(G.empty); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+
+function render(count, dt) {
+  gl.disable(gl.BLEND);
+  const [src, dst] = G.trail; G.trail.reverse();
+  use(G.fade, dst); bind(G.fade, 't', src.tex);
+  gl.uniform3f(G.fade.u.decay, Math.exp(-dt / .46), Math.exp(-dt / .34), Math.exp(-dt / .26));
+  gl.uniform1f(G.fade.u.eps, G.hdr ? .0004 : 1.2 / 255); full();
+
+  gl.bindBuffer(gl.ARRAY_BUFFER, G.buf);
+  gl.bufferSubData(gl.ARRAY_BUFFER, 0, inst, 0, count * STRIDE);
+  const particles = (to, pass) => {
+    use(G.part, to); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+    gl.uniform2f(G.part.u.res, W, H); gl.uniform1f(G.part.u.trailPass, pass); gl.uniform1f(G.part.u.minR, .8 / G.scale);
+    gl.bindVertexArray(G.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count); gl.disable(gl.BLEND);
+  };
+  if (count) particles(dst, 1);
+  use(G.copy, G.scene); bind(G.copy, 't', dst.tex); full();
+  if (count) particles(G.scene, 0);
+
+  let from = G.scene;
+  for (const m of G.mips) {
+    use(G.down, m); bind(G.down, 't', from.tex); gl.uniform2f(G.down.u.px, 1 / from.w, 1 / from.h); full(); from = m;
+  }
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE);
+  for (let i = G.mips.length - 2; i >= 0; i--) {
+    const s = G.mips[i + 1];
+    use(G.up, G.mips[i]); bind(G.up, 't', s.tex); gl.uniform2f(G.up.u.px, 1 / s.w, 1 / s.h); gl.uniform1f(G.up.u.k, .85); full();
+  }
+  gl.disable(gl.BLEND);
+
+  const f = G.final; use(f, null);
+  bind(f, 'scene', G.scene.tex, 0); bind(f, 'bloom', G.mips[0].tex, 1); bind(f, 'wide', G.mips[5].tex, 2); bind(f, 'land', G.land, 3);
+  gl.uniform2f(f.u.res, W, H); gl.uniform1f(f.u.hz, 1 - horizon / H); gl.uniform1f(f.u.landH, G.landH / H); gl.uniform1f(f.u.time, time % 1000);
+  full();
+}
+
+/* Landschaft als Datentextur: R = Fensterlicht, G = Schnee, B = Dunst, A = Deckung */
+function drawLand(scale) {
+  let seed = 27; const r = (a = 1, b) => { seed = (seed * 16807) % 2147483647; const v = seed / 2147483647; return b === undefined ? v * a : a + v * (b - a); };
+  const u = 9 + Math.min(W, H) * .030, h = G.landH = Math.min(H * .34, u * 9.5);
+  const cv = document.createElement('canvas'); cv.width = Math.round(W * scale); cv.height = Math.round(h * scale);
+  const g = cv.getContext('2d'); g.scale(cv.width / W, cv.height / h);
+  const poly = (fill, pts) => { g.fillStyle = fill; g.beginPath(); pts.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.closePath(); g.fill(); };
+
+  // Bergkette: erst Fels, dann Schnee auf den lichtzugewandten Flanken
+  const range = (n, lo, hi, haze, snow) => {
+    const step = W / n; let x = -step * .6;
+    while (x < W + step) {
+      const w = step * r(.9, 1.5), top = h - h * r(lo, hi), cx = x + w * .5, j = [];
+      for (let i = 0; i <= 5; i++) j.push(r(-1, 1));
+      const L = i => [cx - w * .85 * i / 5 + j[i] * w * .03, top + (h - top) * Math.pow(i / 5, .92) + (i ? j[5 - i] * w * .03 : 0)];
+      const R = i => [cx + w * .85 * i / 5 + j[5 - i] * w * .03, top + (h - top) * Math.pow(i / 5, .95) + (i ? j[i] * w * .03 : 0)];
+      const l = [0, 1, 2, 3, 4, 5].map(L), rr = [1, 2, 3, 4, 5].map(R);
+      poly(`rgb(0,${snow * .22 | 0},${haze})`, [...l.slice().reverse(), ...rr, [cx + w, h], [cx - w, h]]);
+      const mid = i => [cx + Math.sin(i * 2.1 + j[1] * 3) * w * .07 * i / 2, top + (h - top) * i / 5];
+      poly(`rgb(0,${snow},${haze})`, [l[0], l[1], l[2], [l[2][0] + w * .10, l[2][1] - h * .02], [(l[2][0] + mid(3)[0]) / 2, mid(3)[1]], mid(2), mid(1)]);
+      poly(`rgb(0,${snow * .5 | 0},${haze})`, [l[0], rr[0], [rr[0][0] - w * .02, rr[0][1] + h * .05], [cx + w * .07, mid(1)[1] + h * .015], mid(1)]);
+      x += w * .82;
+    }
+  };
+  range(Math.max(2.6, W / (u * 11)), .62, .95, 235, 95);
+  range(Math.max(3.4, W / (u * 8)), .36, .58, 150, 60);
+
+  // Verschneiter Hang mit Tannen
+  const hill = x => h - u * (1.25 + .55 * Math.sin(x / u * .21 + 1) + .3 * Math.sin(x / u * .53));
+  const slope = []; for (let x = 0; x <= W + 6; x += 6) slope.push([x, hill(x)]);
+  poly('rgb(0,42,40)', [...slope, [W, h], [0, h]]);
+  const fir = (x, y, s, snow) => {
+    for (let k = 0; k < 4; k++) {
+      const ty = y - s * (.18 + k * .21), w = s * (.30 - k * .06);
+      poly('rgb(0,6,14)', [[x - w, ty], [x, ty - s * .34], [x + w, ty]]);
+      if (snow) poly('rgb(0,95,20)', [[x - w * .95, ty - s * .01], [x, ty - s * .34], [x - w * .12, ty - s * .12]]);
+    }
+  };
+  for (let x = -u; x < W + u; x += u * r(.25, .75)) fir(x, hill(x) + u * r(0, .4), u * r(.9, 1.8), true);
+
+  // Häuser
+  const win = (x, y, w, hh, on) => { g.fillStyle = on ? 'rgb(235,0,0)' : 'rgb(20,0,30)'; g.fillRect(x, y, w, hh); };
+  const house = (x, w, bh, rh) => {
+    const y = h - bh;
+    g.fillStyle = 'rgb(0,0,22)'; g.fillRect(x, y, w, bh);
+    const chim = x + w * r(.62, .74); g.fillRect(chim, y - rh * .85, w * .09, rh * .7);
+    g.fillStyle = 'rgb(0,190,30)'; g.fillRect(chim - 1, y - rh * .9, w * .09 + 2, Math.max(1.5, rh * .1));
+    poly('rgb(0,130,30)', [[x - w * .1, y + 1], [x + w * .5, y - rh], [x + w * 1.1, y + 1]]);
+    poly('rgb(0,0,26)', [[x + w * .04, y + 1], [x + w * .5, y - rh * .78], [x + w * .96, y + 1]]);
+    const n = Math.max(2, Math.round(w / (u * .5))), s = w / n;
+    for (let fl = 0; fl < Math.max(1, Math.floor(bh / (u * .62))); fl++) for (let i = 0; i < n; i++)
+      win(x + s * (i + .3), y + u * (.18 + fl * .6), s * .4, u * .28, r() < .68);
+    win(x + w * .5 - u * .08, y - rh * .42, u * .16, u * .2, r() < .7);
+  };
+  const church = W * (W > H ? .30 : .27);
+  for (let x = -u * .5; x < W; ) {
+    const w = u * r(1.25, 2.1);
+    if (Math.abs(x + w / 2 - church) > u * 1.7) house(x, w, u * r(.8, 1.45), u * r(.65, 1));
+    x += w * r(1.08, 1.5);
+  }
+  // Kirche
+  { const x = church, t = u * .95;
+    g.fillStyle = 'rgb(0,0,20)'; g.fillRect(x, h - u * 1.5, u * 2, u * 1.5);
+    poly('rgb(0,140,30)', [[x, h - u * 1.45], [x + u * .3, h - u * 2.5], [x + u * 1.9, h - u * 2.5], [x + u * 2.2, h - u * 1.45]]);
+    g.fillStyle = 'rgb(0,0,24)'; g.fillRect(x - t, h - u * 3.3, t, u * 3.3);
+    poly('rgb(0,0,24)', [[x - t * 1.1, h - u * 3.25], [x - t * .5, h - u * 5.7], [x + t * .1, h - u * 3.25]]);
+    poly('rgb(0,150,30)', [[x - t * 1.1, h - u * 3.25], [x - t * .5, h - u * 5.7], [x - t * .55, h - u * 3.25]]);
+    g.fillStyle = 'rgb(0,0,24)'; g.fillRect(x - t * .53, h - u * 6.15, t * .07, u * .5); g.fillRect(x - t * .64, h - u * 6.0, t * .28, u * .07);
+    g.fillStyle = 'rgb(255,0,0)'; g.beginPath(); g.arc(x - t * .5, h - u * 2.85, t * .2, 0, TAU); g.fill();
+    for (let i = 0; i < 4; i++) win(x + u * (.25 + i * .43), h - u * 1.1, u * .17, u * .62, true);
+    win(x - t * .6, h - u * 1.9, t * .2, u * .45, true);
+  }
+  for (let x = 0; x < W; x += u * r(2.2, 4.5)) fir(x, h + 1, u * r(.8, 1.5), true);
+  g.fillStyle = 'rgb(0,95,30)'; g.fillRect(0, h - Math.max(2, u * .1), W, u);
+  gl.bindTexture(gl.TEXTURE_2D, G.land);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, cv);
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+}
+
+/* ================================================================== *
+ *  Partikel
+ * ================================================================== */
+const SPARK = 0, WORD = 1, ROCKET = 2, FLASH = 3;
+const parts = [], pool = [];
+function spawn(kind, x, y, vx, vy, life, size, col, bright) {
+  if (parts.length >= MAX || (kind === SPARK && parts.length > MAX * .85)) return null;
+  const p = pool.pop() || {};
+  p.kind = kind; p.x = p.px = x; p.y = p.py = y; p.vx = vx; p.vy = vy; p.age = 0; p.life = life; p.size = size;
+  p.r = col[0]; p.g = col[1]; p.b = col[2]; p.bright = bright;
+  p.drag = 2.1; p.grav = .09; p.trail = .5; p.flick = 0; p.emit = 0; p.end = null; p.to = null; p.fire = null; p.acc = 0;
+  p.seed = Math.random() * 100;
+  parts.push(p); return p;
+}
+const unit = () => Math.min(W, H * .75, 900);
+
+function update(dt) {
+  const g = H; let n = 0;
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const p = parts[i]; p.age += dt; p.px = p.x; p.py = p.y;
+    let dead = p.age >= p.life;
+    const a = p.age / p.life;
+    if (p.kind === ROCKET) {
+      const k = Math.min(1, a), e = 1 - (1 - k) * (1 - k);
+      p.x = p.x0 + (p.tx - p.x0) * (k * .45 + e * .55) + Math.sin(p.age * 17 + p.seed) * unit() * .0016;
+      p.y = p.y0 + (p.ty - p.y0) * e;
+      p.emit += dt * 75 * (1 - k * .55);
+      while (p.emit > 1) {
+        p.emit--; const t = Math.random();
+        const s = spawn(SPARK, p.px + (p.x - p.px) * t, p.py + (p.y - p.py) * t, rnd(-14, 14), rnd(10, 60), rnd(.25, .75), p.size * .55, C.gold, .9);
+        if (s) { s.flick = .6; s.trail = .25; s.grav = .05; }
+      }
+      if (dead) p.fire(p.x, p.y);
+    } else if (p.kind === FLASH) {
+      // steht still und verglüht
+    } else if (p.kind === WORD) {
+      dead = false;
+      if (time < p.release) {
+        const k = Math.exp(-3.4 * dt); p.vx *= k; p.vy *= k; p.fx += p.vx * dt; p.fy += p.vy * dt;
+        const m = smooth((p.age - p.free) / p.settle);
+        const sway = Math.sin(time * 1.3 + p.tx * .012) * p.size * .5;
+        p.x = p.fx + (p.tx - p.fx) * m; p.y = p.fy + (p.ty + sway - p.fy) * m;
+      } else {   // Buchstabe zerfällt zu Goldregen
+        p.kind = SPARK; p.age = 0; p.life = p.quick ? rnd(.2, .5) : rnd(.9, 2.1); p.drag = 1.2; p.grav = .11; p.flick = .7; p.trail = .75;
+        const q = unit() * .05; p.vx = rnd(-q, q); p.vy = rnd(-q, q * .6);
+      }
+    } else {
+      const k = Math.exp(-p.drag * dt); p.vx *= k; p.vy = p.vy * k + p.grav * g * dt;
+      p.x += p.vx * dt; p.y += p.vy * dt;
+      if (p.to && a > .42) { const m = Math.min(1, dt * 5); p.r += (p.to[0] - p.r) * m; p.g += (p.to[1] - p.g) * m; p.b += (p.to[2] - p.b) * m; }
+      if (p.emit) {
+        p.acc += dt * p.emit * (1 - a);
+        while (p.acc > 1) { p.acc--; const s = spawn(SPARK, p.x, p.y, p.vx * .2 + rnd(-12, 12), p.vy * .2 + rnd(-12, 12), rnd(.4, 1), p.size * .5, C.gold, .8); if (s) { s.flick = .8; s.grav = .05; s.trail = .2; } }
+      }
+      if (dead && p.end) p.end(p);
+      if (p.y > horizon + 4) dead = true;
+    }
+    if (dead) { parts[i] = parts[parts.length - 1]; parts.pop(); pool.push(p); }
+  }
+  // Instanzdaten schreiben
+  for (const p of parts) {
+    const o = n * STRIDE; let b, hot = 0, trail = p.trail;
+    const a = p.age / p.life;
+    if (p.kind === ROCKET) b = p.bright * (1 - .4 * a);
+    else if (p.kind === FLASH) { b = p.bright * (1 - a) * (1 - a); trail = 0; }
+    else if (p.kind === WORD) {
+      const m = smooth((p.age - p.free) / p.settle); hot = Math.max(0, 1 - p.age * 5) * .5;
+      b = p.bright * (m < 1 ? .24 + .76 * m : .86 + .16 * Math.sin(time * 5.2 + p.seed * 7));
+      if (m > .9 && Math.sin(time * 1.9 + p.seed * 31) > .985) { hot = .8; b *= 1.9; }
+      trail *= 1 - m * .6;
+    } else {
+      const f = 1 - a; hot = p.bright > 1 ? Math.max(0, 1 - p.age * 5) : 0;
+      b = p.bright * Math.min(1, f * 1.8) * (.35 + .65 * f) * (1 + hot);
+      if (p.flick && Math.random() < .55) b *= Math.max(0, 1 - p.flick * a * 1.1);
+    }
+    inst[o] = p.px; inst[o + 1] = p.py; inst[o + 2] = p.x; inst[o + 3] = p.y;
+    inst[o + 4] = (p.r + (1 - p.r) * hot * .7) * b; inst[o + 5] = (p.g + (1 - p.g) * hot * .7) * b; inst[o + 6] = (p.b + (1 - p.b) * hot * .7) * b;
+    inst[o + 7] = p.size; inst[o + 8] = trail; n++;
+  }
+  return n;
+}
+
+/* ================================================================== *
+ *  Raketen und Effekte
+ * ================================================================== */
+function rocket(tx, ty, T, fire, x0) {
+  const x = x0 ?? clamp(tx + rnd(-.16, .16) * W, W * .04, W * .96);
+  const p = spawn(ROCKET, x, horizon - 4, 0, 0, T, clamp(unit() * .0032, 1.5, 2.6), C.champagne, 1.7);
+  if (!p) return;
+  p.x0 = x; p.y0 = horizon - 4; p.tx = tx; p.ty = ty; p.fire = fire; p.trail = .8;
+  sound.launch(x / W, T);
+}
+function flash(x, y, R, col, k = 1) {
+  if (!calm) spawn(FLASH, x, y, 0, 0, .22, R * .30, col, .5 * k);
+}
+const dot = () => clamp(unit() * .0026, 1.15, 2.2);
+const many = n => Math.round(n * clamp(unit() / 620, .62, 1.25));
+
+function sphere(x, y, R, n, col, o = {}) {
+  const drag = o.drag || 2.1;
+  for (let i = 0; i < n; i++) {
+    const z = 1 - 2 * (i + .5) / n, q = Math.sqrt(1 - z * z), a = i * 2.39996 + rnd(.25), v = R * drag * rnd(.93, 1.05);
+    const p = spawn(SPARK, x, y, Math.cos(a) * q * v, (o.flat ? z * .3 : z) * v, (o.life || 1.7) * rnd(.8, 1.12), (o.size || 1) * dot(), col, o.bright || 1.5);
+    if (!p) return;
+    p.drag = drag; p.grav = o.grav ?? .075; p.trail = o.trail ?? .55; p.flick = o.flick || 0; p.to = o.to || null; p.end = o.end || null; p.emit = o.emit || 0;
+  }
+}
+const COLORS = [C.red, C.green, C.blue, C.violet, C.pink, C.aqua, C.gold, C.silver];
+const other = c => { let d; do d = pick(COLORS); while (d === c); return d; };
+const crackEnd = p => {
+  if (Math.random() < .12) sound.crackle(p.x / W);
+  for (let i = 0; i < 4; i++) { const v = unit() * .12, a = rnd(TAU), s = spawn(SPARK, p.x, p.y, Math.cos(a) * v * rnd(1), Math.sin(a) * v * rnd(1), rnd(.12, .38), dot() * .8, C.champagne, 1.6); if (s) s.trail = .3; }
+};
+const FX = {
+  peony(x, y, R) { const c = pick(COLORS); sphere(x, y, R, many(120), c, { trail: .4 }); sphere(x, y, R * .45, many(36), other(c), { life: 1.3, trail: .3 }); },
+  chrysanthemum(x, y, R) { const c = pick(COLORS); sphere(x, y, R * 1.1, many(130), C.gold, { to: c, life: 2.1, trail: .9 }); },
+  willow(x, y, R) { sphere(x, y, R * 1.15, many(120), C.gold, { drag: 1.5, grav: .085, life: 3.1, trail: 1.15, flick: .75, bright: 1.25, size: .9 }); },
+  ring(x, y, R) {
+    const c = pick(COLORS), n = many(64), tilt = rnd(-.6, .6), sq = rnd(.28, .6), v = R * 2.1;
+    for (let i = 0; i < n; i++) { const a = i / n * TAU, ax = Math.cos(a), ay = Math.sin(a) * sq; const p = spawn(SPARK, x, y, (ax * Math.cos(tilt) - ay * Math.sin(tilt)) * v, (ax * Math.sin(tilt) + ay * Math.cos(tilt)) * v, rnd(1.4, 1.7), dot() * 1.1, c, 1.6); if (p) { p.grav = .06; p.trail = .45; } }
+    sphere(x, y, R * .55, many(60), other(c), { life: 1.4, trail: .35 });
+  },
+  palm(x, y, R) { sphere(x, y, R * 1.05, 15, C.amber, { drag: 1.7, grav: .1, life: 2.1, size: 1.7, trail: 1.3, emit: 34 }); },
+  crackle(x, y, R) { sphere(x, y, R, many(80), C.silver, { life: 1.35, trail: .35, end: crackEnd }); },
+  heart(x, y, R, c = C.red) { shape(x, y, R, c, t => { const s = Math.sin(t); return [s * s * s, -(13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t)) / 16]; }, many(90)); },
+  clover(x, y, R) {
+    shape(x, y, R, C.green, t => { const r = .52 + .48 * Math.abs(Math.sin(2 * t)) ** .7 * (1 - .16 * Math.exp(-Math.pow((((t + TAU) % (Math.PI / 2)) - Math.PI / 4) * 7, 2))); const q = Math.abs(Math.sin(2 * t)) < .12 ? .3 : 1; return [Math.cos(t) * r * q, Math.sin(t) * r * q]; }, many(150));
+    for (let i = 0; i < 16; i++) { const k = i / 15; const p = spawn(SPARK, x, y, R * 2.4 * k * k * .28, R * 2.4 * k * 1.35, 2.3, dot(), C.green, 1.4); if (p) { p.drag = 2.4; p.grav = .03; p.trail = .3; } }
+  },
+};
+function shape(x, y, R, col, fn, n) {
+  for (const [k, m, b] of [[1, n, 1.7], [.55, n * .4 | 0, .9]]) for (let i = 0; i < m; i++) {
+    const [sx, sy] = fn(i / m * TAU), p = spawn(SPARK, x, y, sx * R * 2.4 * k, sy * R * 2.4 * k, rnd(2.1, 2.4), dot() * 1.1, col, b);
+    if (p) { p.drag = 2.4; p.grav = .03; p.trail = .3; }
+  }
+}
+function burst(x, y, type, scale = 1) {
+  const R = unit() * rnd(.19, .26) * scale;
+  flash(x, y, R, C.champagne, scale); FX[type](x, y, R); sound.boom(x / W, scale);
+}
+const MIX = ['peony', 'peony', 'chrysanthemum', 'chrysanthemum', 'willow', 'ring', 'palm', 'crackle'];
+function shell(o = {}) {
+  const x = o.x ?? rnd(.14, .86) * W, y = o.y ?? rnd(.13, .46) * H;
+  rocket(x, y, o.T || rnd(1.05, 1.45), (px, py) => burst(px, py, o.type || pick(MIX), o.scale || 1), o.x0);
+}
+
+/* ================================================================== *
+ *  Wörter aus Explosionen: je Buchstabe eine Rakete
+ * ================================================================== */
+const mctx = document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+const FONT = 'Festive, cursive', GAP = .037;
+function layout(text) {
+  const words = text.split(' '), box = { w: W * (W > H ? .84 : .90), h: H * (W > H ? .56 : .50) };
+  mctx.font = `100px ${FONT}`;
+  const LH = 1.22; let best = null;
+  for (let mask = 0; mask < 1 << (words.length - 1); mask++) {
+    const lines = [words[0]];
+    for (let i = 1; i < words.length; i++) if (mask >> (i - 1) & 1) lines.push(words[i]); else lines[lines.length - 1] += ' ' + words[i];
+    const w = Math.max(...lines.map(l => mctx.measureText(l).width));
+    const size = Math.min(box.w / w * 100, box.h / (lines.length * LH), H * .34);
+    if (!best || size > best.size * 1.02) best = { lines, size };
+  }
+  const { lines, size } = best, out = [];
+  mctx.font = `${size}px ${FONT}`;
+  const cy = H * (W > H ? .34 : .36);
+  lines.forEach((l, i) => {
+    const x0 = (W - mctx.measureText(l).width) / 2, base = cy + (i - (lines.length - 1) / 2) * size * LH + size * .30;
+    [...l].forEach((ch, k, all) => {
+      if (ch === ' ') return;
+      const pre = all.slice(0, k + 1).join('');
+      out.push({ ch, x: x0 + mctx.measureText(pre).width - mctx.measureText(ch).width, y: base, size });
+    });
+  });
+  return out;
+}
+/* Gleichmäßig verteilte Punkte in der Buchstabenform (Poisson-Sampling) */
+const glyphs = new Map();
+function glyph(ch, realSize, realGap) {
+  const key = ch + realSize.toFixed(1); if (glyphs.has(key)) return glyphs.get(key);
+  const k = Math.min(1, 64 / realSize), size = realSize * k, gap = realGap * k;   // klein rechnen, damit Handys nicht ruckeln
+  const pad = Math.ceil(size * .3), w = Math.ceil(size * 1.5) + pad * 2, h = Math.ceil(size * 2.1), base = Math.round(size * 1.35);
+  mctx.canvas.width = w; mctx.canvas.height = h; mctx.font = `${size}px ${FONT}`; mctx.fillText(ch, pad, base);
+  const d = mctx.getImageData(0, 0, w, h).data, edge = [], inner = [];
+  const inside = (x, y) => d[((y | 0) * w + (x | 0)) * 4 + 3] > 140;
+  const ring = (x, y, r) => { for (let k = 0; k < 8; k++) if (!inside(x + .5 + Math.cos(k * TAU / 8) * r, y + .5 + Math.sin(k * TAU / 8) * r)) return false; return true; };
+  const m = Math.ceil(gap) + 1;
+  for (let y = m; y < h - m; y++) for (let x = m; x < w - m; x++) if (inside(x, y) && ring(x, y, gap * .32)) (ring(x, y, gap * .32 + 1.2) ? inner : edge).push(y * w + x);
+  for (const q of [edge, inner]) for (let i = q.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0, t = q[i]; q[i] = q[j]; q[j] = t; }
+  const cand = edge.concat(inner);   // Kontur zuerst: so bleiben die Buchstaben scharf
+  const cell = gap / Math.SQRT2, gw = Math.ceil(w / cell) + 1, grid = new Map(), pts = [];
+  next: for (const c of cand) {
+    const x = c % w, y = c / w | 0, gx = x / cell | 0, gy = y / cell | 0;
+    for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const q = grid.get((gy + j) * gw + gx + i); if (q && (q[0] - x) ** 2 + (q[1] - y) ** 2 < gap * gap) continue next; }
+    const q = [x, y]; grid.set(gy * gw + gx, q); pts.push(q);
+  }
+  const out = pts.map(([x, y]) => [(x - pad + rnd(-.3, .3)) / k, (y - base + rnd(-.3, .3)) / k]);
+  if (glyphs.size > 200) glyphs.clear();
+  glyphs.set(key, out); return out;
+}
+function letter(L, col, release, quick = false) {
+  const gap = clamp(L.size * GAP, 2.4, 12), pts = glyph(L.ch, L.size, gap);
+  if (!pts.length) return null;
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (const [x, y] of pts) { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
+  const cx = L.x + (x0 + x1) / 2, cy = L.y + (y0 + y1) / 2, R = Math.max(L.size * .62, unit() * .07);
+  return { cx, cy, fire(bx = cx, by = cy) {
+    flash(bx, by, R * 1.3, col, .8);
+    for (const [x, y] of pts) {
+      const a = rnd(TAU), v = R * 3.4 * Math.sqrt(rnd(.25, 1.1));
+      const p = spawn(WORD, bx, by, Math.cos(a) * v, Math.sin(a) * v, 99, gap * .40, col, 1.75);
+      if (!p) return;
+      p.fx = bx; p.fy = by; p.tx = L.x + x; p.ty = L.y + y; p.quick = quick; p.trail = quick ? .05 : .3;
+      p.free = quick ? .05 : .16; p.settle = quick ? rnd(.18, .28) : rnd(.55, .95);
+      p.release = release + (quick ? 0 : (cx / W) * .35) + rnd(.12);
+    }
+  } };
+}
+const PAL = {
+  gold: [C.gold, C.champagne], rose: [C.pink, C.gold], ice: [C.aqua, C.violet], green: [C.green, C.gold],
+  love: [C.red, C.pink], party: [C.pink, C.gold, C.green, C.aqua, C.violet],
+};
+const blend = (pal, t) => { const f = clamp(t, 0, .9999) * (pal.length - 1), i = f | 0, k = f - i; return pal[i].map((v, j) => v + (pal[i + 1][j] - v) * k); };
+
+/* Startet das Wort und liefert die Dauer bis zum Zerfall */
+function write(text, pal, hold = 3) {
+  const L = layout(text), T = 1.2, step = Math.min(.09, 1 / L.length);
+  const end = T + step * L.length + .9 + hold;
+  L.forEach((l, i) => after(i * step, () => {
+    const g = letter(l, blend(pal, l.x / W), time + end - i * step);
+    if (g) rocket(g.cx, g.cy, T, (x, y) => { g.fire(x, y); sound.boom(x / W, .55); }, W * .5 + (g.cx - W * .5) * .55);
+  }));
+  return end;
+}
+function writeNow(text, pal, hold, quick) {
+  for (const l of layout(text)) { const g = letter(l, blend(pal, l.x / W), time + hold, quick); if (g) g.fire(); }
+  sound.boom(.5, 1);
+}
+
+/* ================================================================== *
+ *  Regie
+ * ================================================================== */
+const queue = [];
+const after = (s, fn) => queue.push({ at: time + s, fn });
+const soon = s => remaining() > 0 && remaining() < s;
+
+function messages() {
+  const list = [];
+  if (guest) list.push([`Für ${guest}`, PAL.rose]);
+  if (remaining() > 0) list.push(['Guten Rutsch!', PAL.ice]);
+  list.push(
+    ['Frohes Neues Jahr', PAL.gold], [String(YEAR), PAL.party, 'crackle'], ['Viel Glück', PAL.green, 'clover'],
+    ['Gesundheit', PAL.ice], ['Alles Liebe', PAL.love, 'heart'], ['Prosit Neujahr!', PAL.gold]);
+  return list;
+}
+function* interlude(motif) {
+  const kind = motif || pick(['pair', 'fan', 'mixed']);
+  if (FX[kind]) {
+    if (W > H) { shell({ x: W * .25, y: H * .33, type: kind, T: 1.2 }); shell({ x: W * .75, y: H * .33, type: kind, T: 1.2 }); yield .5; shell({ x: W * .5, y: H * .25, type: kind, T: 1.2, scale: 1.25 }); }
+    else { shell({ x: W * .5, y: H * .22, type: kind, T: 1.2, scale: 1.45 }); yield .5; shell({ x: W * .3, y: H * .45, type: kind, T: 1.1 }); yield .3; shell({ x: W * .72, y: H * .47, type: kind, T: 1.1 }); }
+    yield 2.9;
+  } else if (kind === 'pair') {
+    for (let i = 0; i < 3; i++) { const y = H * rnd(.18, .42), type = pick(MIX), d = rnd(.14, .3); shell({ x: W * d, y, type, T: 1.2 }); shell({ x: W * (1 - d), y, type, T: 1.2 }); yield .75; }
+    yield 1.5;
+  } else if (kind === 'fan') {
+    const type = pick(['willow', 'chrysanthemum', 'peony']), n = W > H ? 7 : 5;
+    for (let i = 0; i < n; i++) { const k = i / (n - 1); shell({ x: W * (.12 + .76 * k), y: H * (.42 - .22 * Math.sin(k * Math.PI)), x0: W * .5, type, T: 1.25, scale: .85 }); yield .16; }
+    yield 2.4;
+  } else {
+    for (let i = 0; i < 6; i++) { shell(); yield rnd(.3, .6); }
+    yield 1.5;
+  }
+}
+function* finale(big) {
+  const n = big ? 26 : 14;
+  for (let i = 0; i < n; i++) { shell({ scale: rnd(.75, 1.15), T: rnd(.95, 1.3) }); yield big ? .17 : .22; }
+  yield .7;
+  for (const x of W > H ? [.2, .5, .8] : [.28, .72]) shell({ x: W * x, y: H * .24, type: 'willow', T: 1.3, scale: 1.4 });
+  yield 4.4;
+}
+function* countdown() {
+  while (remaining() > 13) { shell({ scale: .8 }); yield .9; }
+  for (let n = 10; n >= 1; n--) {
+    while (remaining() > n) yield 0;
+    if (remaining() < n - .9) continue;
+    writeNow(String(n), n > 3 ? PAL.ice : PAL.gold, .82, true);
+  }
+  while (remaining() > 0) yield 0;
+  writeNow(String(YEAR), PAL.party, 4.2);
+  for (let i = 0; i < 16; i++) { shell({ x: W * (i % 2 ? rnd(.08, .42) : rnd(.58, .92)), y: H * rnd(.56, .66), scale: .6, T: .8 }); yield .22; }
+  yield 1.2;
+  yield write('Frohes Neues Jahr', PAL.gold, 4); yield .6;
+  yield* finale(true);
+}
+function* show() {
+  yield .3;
+  for (;;) {
+    for (const [text, pal, motif] of messages()) {
+      if (soon(20)) { yield* countdown(); break; }
+      yield write(text, pal); yield .55;
+      if (soon(20)) { yield* countdown(); break; }
+      yield* interlude(motif);
+    }
+    if (!soon(24)) yield* finale(false);
+  }
+}
+const script = show(); let wake = 0;
+
+/* ================================================================== *
+ *  Ton (komplett synthetisch)
+ * ================================================================== */
+const sound = {
+  on: false, ctx: null, voices: 0,
+  toggle() {
+    if (!this.ctx) {
+      const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false;
+      const c = this.ctx = new AC(), len = c.sampleRate * 2;
+      this.noise = c.createBuffer(1, len, c.sampleRate); const d = this.noise.getChannelData(0); for (let i = 0; i < len; i++) d[i] = Math.random() * 2 - 1;
+      const ir = c.createBuffer(2, len, c.sampleRate);
+      for (let ch = 0; ch < 2; ch++) { const q = ir.getChannelData(ch); let lp = 0; for (let i = 0; i < len; i++) { lp += ((Math.random() * 2 - 1) - lp) * .22; q[i] = lp * Math.pow(1 - i / len, 3.2); } }
+      const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.ratio.value = 6;
+      this.out = c.createGain(); this.out.gain.value = 0; this.bus = c.createGain();
+      const rev = c.createConvolver(), wet = c.createGain(); rev.buffer = ir; wet.gain.value = .5;
+      this.bus.connect(comp); this.bus.connect(rev); rev.connect(wet); wet.connect(comp); comp.connect(this.out); this.out.connect(c.destination);
+    }
+    this.on = !this.on; this.ctx.resume();
+    this.out.gain.setTargetAtTime(this.on ? .9 : 0, this.ctx.currentTime, .05);
+    return this.on;
+  },
+  play(src, nodes, dur, pan, at) {
+    const c = this.ctx, g = nodes[nodes.length - 1]; let last = src;
+    for (const n of nodes) { last.connect(n); last = n; }
+    if (c.createStereoPanner) { const p = c.createStereoPanner(); p.pan.value = clamp(pan * 1.4 - .7, -1, 1); g.connect(p); p.connect(this.bus); } else g.connect(this.bus);
+    this.voices++; src.onended = () => this.voices--;
+    if (src.buffer) src.start(at, Math.random()); else src.start(at); src.stop(at + dur);
+  },
+  env(at, peak, dur, attack = .004) { const g = this.ctx.createGain(); g.gain.setValueAtTime(.0001, at); g.gain.exponentialRampToValueAtTime(peak, at + attack); g.gain.exponentialRampToValueAtTime(.0001, at + dur); return g; },
+  src() { const s = this.ctx.createBufferSource(); s.buffer = this.noise; s.loop = true; return s; },
+  boom(pan, k) {
+    if (!this.on || this.voices > 36) return;
+    const c = this.ctx, at = c.currentTime + .07 + rnd(.06), f = c.createBiquadFilter(); f.type = 'lowpass';
+    f.frequency.setValueAtTime(1500 * rnd(.8, 1.2), at); f.frequency.exponentialRampToValueAtTime(110, at + .7);
+    this.play(this.src(), [f, this.env(at, .55 * k, 1.1)], 1.15, pan, at);
+    const o = c.createOscillator(); o.frequency.setValueAtTime(rnd(85, 120), at); o.frequency.exponentialRampToValueAtTime(34, at + .35);
+    this.play(o, [this.env(at, .7 * k, .5)], .55, pan, at);
+  },
+  launch(pan, T) {
+    if (!this.on || this.voices > 24) return;
+    const c = this.ctx, at = c.currentTime, f = c.createBiquadFilter(); f.type = 'bandpass'; f.Q.value = 1.4;
+    f.frequency.setValueAtTime(700, at); f.frequency.exponentialRampToValueAtTime(2600, at + T);
+    this.play(this.src(), [f, this.env(at, .05, T, .08)], T, pan, at);
+    if (Math.random() < .3) { const o = c.createOscillator(); o.frequency.setValueAtTime(rnd(700, 950), at); o.frequency.exponentialRampToValueAtTime(rnd(1700, 2300), at + T); this.play(o, [this.env(at, .018, T, .15)], T, pan, at); }
+  },
+  crackle(pan) {
+    if (!this.on || this.voices > 30) return;
+    const c = this.ctx, at = c.currentTime + rnd(.12), f = c.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = rnd(2200, 5000);
+    this.play(this.src(), [f, this.env(at, .22, .05, .001)], .06, pan, at);
+  },
+};
+
+/* ================================================================== *
+ *  Bedienung
+ * ================================================================== */
+canvas.addEventListener('pointerdown', e => {
+  $('hint').classList.add('off');
+  shell({ x: e.clientX, y: Math.min(e.clientY, horizon - H * .1), T: .62, x0: clamp(e.clientX + rnd(-.08, .08) * W, 0, W) });
+});
+$('sound').addEventListener('click', e => e.currentTarget.setAttribute('aria-pressed', sound.toggle()));
+$('share').addEventListener('click', async e => {
+  const label = e.currentTarget.querySelector('span'), u = new URL(location.href); u.searchParams.delete('countdown'); u.hash = '';
+  const data = { title: document.title, text: remaining() > 0 ? `Guten Rutsch und ein frohes neues Jahr ${YEAR}! 🎆` : `Frohes neues Jahr ${YEAR}! 🎆`, url: u.href };
+  try {
+    if (navigator.share) return void await navigator.share(data);
+    await navigator.clipboard.writeText(`${data.text} ${data.url}`); label.textContent = 'Link kopiert';
+  } catch (err) { if (err.name === 'AbortError') return; label.textContent = 'Nicht möglich'; }
+  setTimeout(() => { label.textContent = 'Teilen'; }, 2200);
+});
+function tick() {
+  const s = Math.ceil(remaining()), t = $('timer'); t.hidden = s <= 10;
+  if (s > 10) {
+    const d = s / 86400 | 0, two = n => String(n).padStart(2, '0');
+    $('count').textContent = (d ? `${d} ${d === 1 ? 'Tag' : 'Tage'} ` : '') + `${two(s / 3600 % 24 | 0)}:${two(s / 60 % 60 | 0)}:${two(s % 60)}`;
+  }
+}
+
+/* ================================================================== *
+ *  Hauptschleife
+ * ================================================================== */
+setTimeout(() => $('hint').classList.add('off'), 14000);
+let last = 0, slow = 0, frames = 0;
+function step(dt) {
+  time += dt;
+  for (let i = queue.length - 1; i >= 0; i--) if (queue[i].at <= time) queue.splice(i, 1)[0].fn();
+  while (time >= wake) { const v = script.next().value; if (!v) break; wake = Math.max(wake, time - .05) + v; }
+  return update(dt);
+}
+function frame(t) {
+  requestAnimationFrame(frame);
+  const raw = (t - last) / 1000; last = t;
+  if (raw <= 0 || gl.isContextLost()) return;
+  const dt = Math.min(raw, .04);
+  render(step(dt), dt);
+  // Schwächere Geräte: Auflösung schrittweise senken
+  if (raw < .2) { frames++; slow += raw; }
+  if (frames >= 90) { if (slow / frames > .024 && quality > .45) { quality *= .8; resize(); } frames = slow = 0; }
+}
+async function start() {
+  if (!gl) { canvas.style.display = 'none'; $('hint').hidden = true; $('sound').hidden = true; $('fallback').style.display = 'grid'; tick(); setInterval(tick, 250); return; }
+  try { await Promise.race([document.fonts.load('100px Festive', 'Aäöüß2027'), new Promise(r => setTimeout(r, 3000))]); } catch {}
+  initGL(); resize();
+  addEventListener('resize', resize);
+  canvas.addEventListener('webglcontextlost', e => e.preventDefault());
+  canvas.addEventListener('webglcontextrestored', () => { initGL(); resize(); });
+  tick(); setInterval(tick, 250);
+  last = performance.now(); requestAnimationFrame(frame);
+}
+start();
+</script>
+</body>
+</html>
